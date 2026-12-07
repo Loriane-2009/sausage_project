@@ -108,7 +108,7 @@ export async function submitScore(req, res) {
       participations: { $elemMatch: { user: participation.user, score: null } }
     },
     { $set: { 'participations.$.score': score } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!updated) {
     throw createError(409, 'Tu as déjà envoyé ton score');
