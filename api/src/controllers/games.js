@@ -1,31 +1,49 @@
-import GameMap from '../models/GameMap.js';
-import Game from '../models/game.js';
-import { generateInvitationCode } from '../lib/invitationCode.js';
 import createError from 'http-errors';
 
-// Un identifiant MongoDB = 24 caractères hexadécimaux
-const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
+import { generateInvitationCode } from '../lib/invitationCode.js';
+import { parsePagination } from '../lib/pagination.js';
+import { isObjectId } from '../middlewares/validateObjectId.js';
+import Game from '../models/game.js';
+import GameMap from '../models/GameMap.js';
+
 const MAX_ATTEMPTS = 5;
+
+function isAdmin(user) {
+  return user.role === 'admin';
+}
+
+// Cherche une partie, ou renvoie une erreur 404.
+// withMap : remplace l'id de la map par la map complète.
+async function findGameOr404(id, { withMap = false } = {}) {
+  let query = Game.findById(id);
+  if (withMap) {
+    query = query.populate('map');
+  }
+  const game = await query;
+  if (!game) {
+    throw createError(404, 'Partie introuvable');
+  }
+  return game;
+}
 
 // POST /api/games — créer une partie
 export async function createGame(req, res) {
   const { mapId, maxPlayers } = req.body ?? {};
 
-  if (typeof mapId !== 'string' || !OBJECT_ID.test(mapId)) {
-    return res.status(422).send({
-      message: 'mapId est obligatoire et doit être un identifiant valide'
-    });
+  if (!isObjectId(mapId)) {
+    throw createError(
+      422,
+      'mapId est obligatoire et doit être un identifiant valide'
+    );
   }
   if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 4) {
-    return res
-      .status(422)
-      .send({ message: 'maxPlayers doit être un entier entre 2 et 4' });
+    throw createError(422, 'maxPlayers doit être un entier entre 2 et 4');
   }
 
   // La map doit exister
   const map = await GameMap.findById(mapId).exec();
   if (!map) {
-    return res.status(404).send({ message: "La map n'existe pas" });
+    throw createError(404, "La map n'existe pas");
   }
 
   // L'hôte est l'utilisateur connecté, jamais une valeur envoyée par le client
@@ -53,120 +71,29 @@ export async function createGame(req, res) {
 
   res.status(201).location(`/api/games/${game._id}`).send(game);
 }
+
+// GET /api/games/:id — détail d'une partie
 export async function getGame(req, res) {
-  const { id } = req.params;
-
-  // Un id mal formé = une partie qui n'existe pas
-  if (!OBJECT_ID.test(id)) {
-    throw createError(404, 'Partie introuvable');
-  }
-
   // ?include=map permet de récupérer la map complète au lieu de son id
-  let query = Game.findById(id);
-  if (req.query.include === 'map') {
-    query = query.populate('map');
-  }
-  const game = await query;
-
-  if (!game) {
-    throw createError(404, 'Partie introuvable');
-  }
+  const game = await findGameOr404(req.params.id, {
+    withMap: req.query.include === 'map'
+  });
 
   // Seuls les participants et les admins peuvent voir la partie
   const isParticipant = game.participations.some(p =>
     p.user.equals(req.currentUser._id)
   );
-  if (!isParticipant && req.currentUser.role !== 'admin') {
+  if (!isParticipant && !isAdmin(req.currentUser)) {
     throw createError(403, "Tu n'as pas accès à cette partie");
   }
 
   res.send(game);
 }
-export async function updateGame(req, res) {
-  const { id } = req.params;
 
-  if (!OBJECT_ID.test(id)) {
-    throw createError(404, 'Partie introuvable');
-  }
-
-  const game = await Game.findById(id);
-  if (!game) {
-    throw createError(404, 'Partie introuvable');
-  }
-
-  // Seul l'hôte peut changer le statut
-  if (!game.host.equals(req.currentUser._id)) {
-    throw createError(403, "Seul l'hôte peut lancer la partie");
-  }
-
-  // Le seul changement autorisé : passer à "playing"
-  if (req.body?.status !== 'playing') {
-    throw createError(422, 'Le statut doit être "playing"');
-  }
-
-  // On ne peut lancer qu'une partie en attente
-  if (game.status !== 'waiting') {
-    throw createError(409, 'La partie a déjà été lancée');
-  }
-
-  game.status = 'playing';
-  await game.save();
-
-  res.send(game);
-}
-export async function deleteGame(req, res) {
-  const { id } = req.params;
-
-  if (!OBJECT_ID.test(id)) {
-    throw createError(404, 'Partie introuvable');
-  }
-
-  const game = await Game.findById(id);
-  if (!game) {
-    throw createError(404, 'Partie introuvable');
-  }
-
-  const isHost = game.host.equals(req.currentUser._id);
-  const isAdmin = req.currentUser.role === 'admin';
-
-  // Seuls l'hôte et les admins peuvent supprimer
-  if (!isHost && !isAdmin) {
-    throw createError(403, 'Tu ne peux pas supprimer cette partie');
-  }
-
-  // Un hôte ne peut supprimer qu'une partie encore en attente
-  if (!isAdmin && game.status !== 'waiting') {
-    throw createError(409, 'Impossible de supprimer une partie déjà lancée');
-  }
-
-  await game.deleteOne();
-
-  res.status(204).send();
-}
-const MAX_PAGE_SIZE = 50;
-
-// Lit un entier positif dans l'URL. Renvoie null si la valeur est invalide.
-function parsePositiveInt(value, defaultValue) {
-  if (value === undefined) {
-    return defaultValue;
-  }
-  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) {
-    return null;
-  }
-  return Number(value);
-}
-
+// GET /api/games — liste paginée des parties
 export async function listGames(req, res) {
   const { userId, invitationCode, status } = req.query;
-
-  const page = parsePositiveInt(req.query.page, 1);
-  const pageSize = parsePositiveInt(req.query.pageSize, 10);
-  if (page === null || pageSize === null || pageSize > MAX_PAGE_SIZE) {
-    throw createError(
-      422,
-      `page et pageSize doivent être des entiers positifs (pageSize max ${MAX_PAGE_SIZE})`
-    );
-  }
+  const { page, pageSize } = parsePagination(req.query);
 
   // Recherche par code d'invitation : infos minimales, partie en attente seulement
   if (invitationCode !== undefined) {
@@ -197,18 +124,18 @@ export async function listGames(req, res) {
     filter.status = status;
   }
 
-  const isAdmin = req.currentUser.role === 'admin';
+  const admin = isAdmin(req.currentUser);
   let targetUserId;
   if (userId !== undefined) {
-    if (typeof userId !== 'string' || !OBJECT_ID.test(userId)) {
+    if (!isObjectId(userId)) {
       throw createError(422, 'userId invalide');
     }
     // On ne peut voir que son propre historique, sauf si on est admin
-    if (!isAdmin && userId !== req.currentUser.id) {
+    if (!admin && userId !== req.currentUser.id) {
       throw createError(403, 'Tu ne peux voir que tes propres parties');
     }
     targetUserId = userId;
-  } else if (!isAdmin) {
+  } else if (!admin) {
     // Sans filtre, un utilisateur normal voit seulement ses parties
     targetUserId = req.currentUser.id;
   }
@@ -225,4 +152,51 @@ export async function listGames(req, res) {
   ]);
 
   res.send({ page, pageSize, total, data });
+}
+
+// PATCH /api/games/:id — l'hôte lance la partie
+export async function updateGame(req, res) {
+  const game = await findGameOr404(req.params.id);
+
+  // Seul l'hôte peut changer le statut
+  if (!game.host.equals(req.currentUser._id)) {
+    throw createError(403, "Seul l'hôte peut lancer la partie");
+  }
+
+  // Le seul changement autorisé : passer à "playing"
+  if (req.body?.status !== 'playing') {
+    throw createError(422, 'Le statut doit être "playing"');
+  }
+
+  // On ne peut lancer qu'une partie en attente
+  if (game.status !== 'waiting') {
+    throw createError(409, 'La partie a déjà été lancée');
+  }
+
+  game.status = 'playing';
+  await game.save();
+
+  res.send(game);
+}
+
+// DELETE /api/games/:id — supprimer une partie
+export async function deleteGame(req, res) {
+  const game = await findGameOr404(req.params.id);
+
+  const isHost = game.host.equals(req.currentUser._id);
+  const admin = isAdmin(req.currentUser);
+
+  // Seuls l'hôte et les admins peuvent supprimer
+  if (!isHost && !admin) {
+    throw createError(403, 'Tu ne peux pas supprimer cette partie');
+  }
+
+  // Un hôte ne peut supprimer qu'une partie encore en attente
+  if (!admin && game.status !== 'waiting') {
+    throw createError(409, 'Impossible de supprimer une partie déjà lancée');
+  }
+
+  await game.deleteOne();
+
+  res.status(204).send();
 }
