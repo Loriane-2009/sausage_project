@@ -46,6 +46,27 @@ describe('GET /api/games/:id', () => {
     assert.equal(res.body.map, map.id);
   });
 
+  test('200 : renvoie le pseudo des joueurs', async () => {
+    const joueur = await createUser({
+      username: 'joueur',
+      email: 'joueur@test.ch'
+    });
+    game.participations.push({ user: joueur._id });
+    await game.save();
+
+    const res = await supertest(app)
+      .get(`/api/games/${game.id}`)
+      .set('Authorization', `Bearer ${hostToken}`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      res.body.participations.map(p => p.user),
+      [
+        { id: host.id, username: 'hote' },
+        { id: joueur.id, username: 'joueur' }
+      ]
+    );
+  });
+
   test('200 : ?include=map renvoie la map complète', async () => {
     const res = await supertest(app)
       .get(`/api/games/${game.id}?include=map`)
