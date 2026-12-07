@@ -87,6 +87,8 @@ export async function getGame(req, res) {
     throw createError(403, "Tu n'as pas accès à cette partie");
   }
 
+  await game.populate('participations.user', 'username');
+
   res.send(game);
 }
 
