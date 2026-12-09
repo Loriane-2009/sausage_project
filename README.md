@@ -7,6 +7,7 @@ Projet de groupe des cours ArchiOWeb et DevMobil, HEIG-VD.
 
 - API en production : https://mon-api-archioweb.onrender.com/
 - Spécification OpenAPI : [`api/openapi.yml`](api/openapi.yml)
+- Documentation des routes : https://mon-api-archioweb.onrender.com/api-docs
 
 ## Structure
 
