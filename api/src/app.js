@@ -2,6 +2,9 @@ import express from 'express';
 import createError from 'http-errors';
 import logger from 'morgan';
 import mongoose from 'mongoose';
+import fs from 'node:fs';
+import swaggerUi from 'swagger-ui-express';
+import yaml from 'yaml';
 
 import { databaseUrl } from './config.js';
 
@@ -25,6 +28,12 @@ app.use('/api/maps', mapsRouter);
 app.use('/api/games', gamesRouter);
 app.use('/api/games/:id/participations', participationsRouter);
 app.use('/api/rankings', rankingsRouter);
+
+// Doc API, lue depuis openapi.yml
+const openApiDocument = yaml.parse(
+  fs.readFileSync(new URL('../openapi.yml', import.meta.url), 'utf8')
+);
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
 
 await mongoose.connect(databaseUrl);
 
