@@ -11,11 +11,14 @@ info:
     - **Création** : `201 Created` avec un header `Location`. **Suppression** : `204 No Content`. **Lecture et modification** : `200 OK`.
     - **Erreurs** : corps `{ "message": "..." }`.
       `401` pas connecté · `403` connecté mais interdit · `404` introuvable · `409` conflit d'état · `422` données manquantes ou invalides.
-    - **Listes paginées** : `?page=&pageSize=`, réponse `{ page, pageSize, total, data: [...] }`.
+    - **Listes paginées** : `?page=&pageSize=` (`pageSize` de 1 à 50, 10 par défaut), réponse `{ page, pageSize, total, data: [...] }`.
+      Une valeur invalide renvoie `422`.
     - **Format** : JSON en camelCase, dates en ISO 8601.
     - Le mot de passe et le `passwordHash` ne sont **jamais** renvoyés.
 
 servers:
+  - url: https://mon-api-archioweb.onrender.com
+    description: Production (Render)
   - url: http://localhost:3000
     description: Développement local
 
@@ -215,10 +218,9 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '422':
-          $ref: '#/components/responses/UnprocessableEntity'
           description: |
-            Obstacle hors grille, en doublon, sur la zone de départ,
-            ou nombre d'obstacles ne correspondant pas à la difficulté
+            Champ manquant, difficulté inconnue, obstacle hors grille, en doublon,
+            ou nombre d'obstacles ne correspondant pas à la difficulté (easy 2, medium 4, hard 6)
           content:
             application/json:
               schema:
@@ -247,6 +249,12 @@ paths:
                           $ref: '#/components/schemas/Map'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: Difficulté inconnue, ou `page` / `pageSize` invalide
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /api/maps/{id}:
     parameters:
@@ -317,8 +325,6 @@ paths:
       description: |
         Le serveur définit l'hôte (utilisateur connecté), génère `invitationCode`
         et crée la participation de l'hôte. Statut `waiting` au départ.
-        - Sans filtre : un utilisateur voit ses propres parties, un admin voit toutes les parties.
-          `pageSize` est limité à 50.
       requestBody:
         required: true
         content:
@@ -353,10 +359,12 @@ paths:
       tags: [Games]
       summary: Liste des parties, ou retrouve une partie par son code
       description: |
-        - Avec `userId` : historique de l'utilisateur, trié par `creationDate` décroissante.
-          Seulement pour soi-même (sinon `403`), sauf admin.
+        - Sans filtre : un utilisateur voit ses propres parties, un admin voit toutes les parties.
+          Triées par `createdAt` décroissante (les plus récentes d'abord).
+        - Avec `userId` : historique de cet utilisateur. Seulement pour soi-même (sinon `403`), sauf admin.
+        - Avec `status` : seulement les parties dans ce statut.
         - Avec `invitationCode` : 0 ou 1 partie en `waiting`, avec des infos minimales
-          (id, difficulté, nombre de joueurs).
+          (`GameSummary` : id, difficulté, nombre de joueurs).
       parameters:
         - name: userId
           in: query
@@ -393,7 +401,12 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '422':
-          $ref: '#/components/responses/UnprocessableEntity'
+          description: '`status`, `userId`, `invitationCode`, `page` ou `pageSize` invalide'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
   /api/games/{id}:
     parameters:
       - $ref: '#/components/parameters/gameId'
@@ -401,8 +414,10 @@ paths:
       tags: [Games]
       summary: Détail d'une partie avec ses participations
       description: |
-        Accès **participants ou admin**. Sans `include`, la réponse contient `mapId` ;
-        avec `include=map`, elle contient l'objet `map` complet.
+        Accès **participants ou admin**. Sans `include`, `map` contient l'id de la map ;
+        avec `include=map`, `map` contient l'objet complet.
+        Dans cette route, chaque participation contient `user: { id, username }`
+        (dans les autres routes, `user` est seulement l'id).
       parameters:
         - name: include
           in: query
@@ -461,7 +476,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
         '422':
-          $ref: '#/components/responses/UnprocessableEntity'
+          description: '`status` manquant ou différent de `playing`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     delete:
       tags: [Games]
       summary: Supprime une partie
@@ -491,7 +510,7 @@ paths:
     post:
       tags: [Participations]
       summary: Rejoint une partie avec son code
-      description: L'utilisateur est déduit du token. Le serveur attribue une couleur libre.
+      description: L'utilisateur est déduit du token. Le code n'est pas sensible à la casse.
       requestBody:
         required: true
         content:
@@ -525,6 +544,12 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           description: Partie pleine, déjà lancée, ou joueur déjà inscrit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`invitationCode` manquant'
           content:
             application/json:
               schema:
@@ -565,7 +590,7 @@ paths:
       summary: Enregistre le score final d'un joueur
       description: |
         Accès **soi-même** (`403` si `userId` ≠ utilisateur du token).
-        L'app envoie le score automatiquement quand le teckel du joueur meurt.
+        L'app envoie le score automatiquement quand le serpent du joueur meurt.
         Quand le dernier joueur envoie son score, le serveur passe la partie en `finished`
         et calcule les `rank` (égalités = même rang).
         Le score est déclaré par le client, sans contrôle anti-triche.
@@ -639,6 +664,12 @@ paths:
                           $ref: '#/components/schemas/RankingEntry'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: Difficulté inconnue, ou `page` / `pageSize` invalide
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
 components:
   securitySchemes:
@@ -694,6 +725,7 @@ components:
       schema:
         type: integer
         minimum: 1
+        maximum: 50
         default: 10
 
   responses:
@@ -868,15 +900,18 @@ components:
     # ── Maps ──
     Obstacle:
       type: object
-      required: [posX, posY]
+      description: Une case de la grille (de 0 à 19 sur une grille de 20 × 20)
+      required: [x, y]
       properties:
-        posX:
+        x:
           type: integer
           minimum: 0
+          maximum: 19
           example: 4
-        posY:
+        y:
           type: integer
           minimum: 0
+          maximum: 19
           example: 7
 
     MapInput:
@@ -910,18 +945,21 @@ components:
     Map:
       type: object
       properties:
+        id:
+          $ref: '#/components/schemas/ObjectId'
         name:
           type: string
           example: Prairie
-        id:
-          $ref: '#/components/schemas/ObjectId'
         difficulty:
           $ref: '#/components/schemas/Difficulty'
         obstacles:
           type: array
           items:
             $ref: '#/components/schemas/Obstacle'
-        creationDate:
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
           type: string
           format: date-time
 
@@ -943,12 +981,13 @@ components:
       properties:
         id:
           $ref: '#/components/schemas/ObjectId'
-        mapId:
-          $ref: '#/components/schemas/ObjectId'
         map:
-          description: Présent seulement avec `?include=map`
-          $ref: '#/components/schemas/Map'
-        hostId:
+          description: Id de la map, ou la map complète avec `?include=map`
+          oneOf:
+            - $ref: '#/components/schemas/ObjectId'
+            - $ref: '#/components/schemas/Map'
+        host:
+          description: Id de l'hôte
           $ref: '#/components/schemas/ObjectId'
         status:
           $ref: '#/components/schemas/GameStatus'
@@ -963,7 +1002,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Participation'
-        creationDate:
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
           type: string
           format: date-time
 
@@ -986,13 +1028,11 @@ components:
     Participation:
       type: object
       properties:
-        userId:
-          $ref: '#/components/schemas/ObjectId'
-        username:
-          type: string
-        color:
-          type: string
-          example: '#E4572E'
+        user:
+          description: Id du joueur, ou `{ id, username }` dans `GET /api/games/{id}`
+          oneOf:
+            - $ref: '#/components/schemas/ObjectId'
+            - $ref: '#/components/schemas/UserPublic'
         score:
           type: [integer, 'null']
           minimum: 0
