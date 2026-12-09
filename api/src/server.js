@@ -1,11 +1,12 @@
+import { createServer } from 'node:http';
+
 import app from './app.js';
+import { port } from './config.js';
+import { startWsServer } from './ws.js';
 
-const port = process.env.PORT ?? 3000;
+const server = createServer(app);
+startWsServer(server);
 
-app.listen(port, function (error) {
-  if (error) {
-    throw error;
-  }
-
+server.listen(port, () => {
   console.log(`Listening on http://localhost:${port}`);
 });
