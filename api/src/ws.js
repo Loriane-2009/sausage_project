@@ -2,11 +2,14 @@ import jwt from 'jsonwebtoken';
 import { WSServerRoomManager } from 'wsmini';
 
 import { jwtSecret } from './config.js';
+import { getTokenFromCookieHeader } from './lib/authCookie.js';
 import User from './models/user.js';
 
-async function authenticateSocket(token) {
+async function authenticateSocket(token, request) {
+  // Token envoyé par le client WsMini, sinon cookie du navigateur (front)
+  const jwtToken = token ?? getTokenFromCookieHeader(request.headers.cookie);
   try {
-    const payload = jwt.verify(token, jwtSecret);
+    const payload = jwt.verify(jwtToken, jwtSecret);
     const user = await User.findById(payload.sub);
     if (!user) {
       return false;

@@ -29,6 +29,23 @@ after(async () => {
   await mongoose.disconnect();
 });
 
+// Ouvre un WebSocket comme le ferait le navigateur du front : sans envoyer
+// de token, seulement avec le cookie. Renvoie la réponse du serveur
+// (« auth-success » ou « auth-failed »).
+function connectWithCookie(cookie) {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(url, {
+      protocols: ['ws.mini'],
+      headers: { cookie }
+    });
+    socket.onmessage = event => {
+      resolve(JSON.parse(event.data).action);
+      socket.close();
+    };
+    socket.onerror = reject;
+  });
+}
+
 describe('WebSocket /ws', () => {
   it('ping : un utilisateur connecté reçoit pong et son pseudo', async () => {
     const user = await createUser({
@@ -58,5 +75,19 @@ describe('WebSocket /ws', () => {
     await User.findByIdAndDelete(user._id);
     const client = new WSClient(url);
     await assert.rejects(client.connect(token), /WS auth failed/);
+  });
+
+  it('accepte le cookie du navigateur à la place du token', async () => {
+    const user = await createUser({
+      username: 'carla',
+      email: 'carla@test.ch'
+    });
+    const action = await connectWithCookie(`token=${generateToken(user)}`);
+    assert.equal(action, 'auth-success');
+  });
+
+  it('refuse un cookie qui contient un token invalide', async () => {
+    const action = await connectWithCookie('token=pas-un-token');
+    assert.equal(action, 'auth-failed');
   });
 });
