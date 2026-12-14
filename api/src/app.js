@@ -3,6 +3,7 @@ import createError from 'http-errors';
 import logger from 'morgan';
 import mongoose from 'mongoose';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import swaggerUi from 'swagger-ui-express';
 import * as yaml from 'js-yaml';
 
@@ -20,6 +21,10 @@ const app = express();
 
 app.use(logger('dev'));
 app.use(express.json());
+
+// Front (web/dist) servi par l'API : même adresse, pas besoin de CORS
+const webDist = new URL('../../web/dist', import.meta.url);
+app.use(express.static(fileURLToPath(webDist)));
 
 app.use('/', indexRouter);
 app.use('/api/users', usersRouter);
