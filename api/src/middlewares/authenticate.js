@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 
 import { jwtSecret } from '../config.js';
+import { authCookieName } from '../lib/authCookie.js';
 import User from '../models/user.js';
 
 // Une réponse 401 doit indiquer au client comment s'authentifier
@@ -9,14 +10,27 @@ function unauthorized(res, message) {
   return res.status(401).set('WWW-Authenticate', 'Bearer').send({ message });
 }
 
+// Cherche le token :
+// 1. dans le header « Authorization: Bearer <token> » (clients de l'API) ;
+// 2. sinon dans le cookie (front).
+// Si un header est envoyé, c'est lui qui compte, même s'il est mal formé.
+function getToken(req) {
+  const header = req.get('Authorization');
+  if (header) {
+    const [scheme, token] = header.split(' ');
+    return scheme === 'Bearer' && token ? token : null;
+  }
+
+  return req.cookies?.[authCookieName] ?? null;
+}
+
 // À placer avant toute route qui demande d'être connecté.
-// Lit le header « Authorization: Bearer <token> », vérifie le token,
+// Trouve le token (header ou cookie), le vérifie,
 // puis met l'utilisateur connecté dans req.currentUser.
 export async function authenticate(req, res, next) {
-  const header = req.get('Authorization') ?? '';
-  const [scheme, token] = header.split(' ');
+  const token = getToken(req);
 
-  if (scheme !== 'Bearer' || !token) {
+  if (!token) {
     return unauthorized(res, 'Authentication required');
   }
 

@@ -7,7 +7,9 @@ info:
     API REST du jeu multijoueur **Sausage** (type Snake), projet ArchiOWeb — HEIG-VD.
 
     ## Conventions
-    - **Authentification** : header `Authorization: Bearer <token>` (JWT obtenu via `POST /api/auth/tokens`).
+    - **Authentification** : deux façons, acceptées par toutes les routes protégées :
+      header `Authorization: Bearer <token>` (JWT obtenu via `POST /api/auth/tokens`, pour les clients de l'API),
+      ou cookie `token` posé par `POST /api/auth/session` (pour le front). Si le header est présent, il est prioritaire.
     - **Création** : `201 Created` avec un header `Location`. **Suppression** : `204 No Content`. **Lecture et modification** : `200 OK`.
     - **Erreurs** : corps `{ "message": "..." }`.
       `401` pas connecté · `403` connecté mais interdit · `404` introuvable · `409` conflit d'état · `422` données manquantes ou invalides.
@@ -26,7 +28,7 @@ tags:
   - name: Users
     description: Comptes et profils
   - name: Auth
-    description: Connexion (JWT)
+    description: Connexion (JWT pour les clients de l'API, cookie pour le front)
   - name: Maps
     description: Plans de jeu et obstacles (gérés par les admins)
   - name: Games
@@ -38,6 +40,7 @@ tags:
 
 security:
   - bearerAuth: []
+  - cookieAuth: []
 
 paths:
   # ───────────────────────────── Users ─────────────────────────────
@@ -155,8 +158,10 @@ paths:
   /api/auth/tokens:
     post:
       tags: [Auth]
-      summary: Connecte l'utilisateur et renvoie un JWT
-      description: Connexion par `username` uniquement.
+      summary: Connecte l'utilisateur et renvoie un JWT (clients de l'API)
+      description: |
+        Connexion par `username` uniquement. Le token est à envoyer ensuite dans le header
+        `Authorization: Bearer <token>`. Aucun cookie n'est posé (le front utilise `/api/auth/session`).
       security: []
       requestBody:
         required: true
@@ -188,6 +193,64 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+
+  /api/auth/session:
+    post:
+      tags: [Auth]
+      summary: Connecte l'utilisateur avec un cookie (front)
+      description: |
+        Connexion par `username` uniquement. Pose le cookie `token` qui contient le JWT :
+        `HttpOnly` (illisible par le JavaScript), `SameSite=Strict`, valable 7 jours, `Secure` en https.
+        Le navigateur l'envoie ensuite tout seul. La réponse ne contient **pas** le token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '200':
+          description: Connexion réussie
+          headers:
+            Set-Cookie:
+              description: Cookie `token` qui contient le JWT
+              schema:
+                type: string
+                example: token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...; Max-Age=604800; Path=/; HttpOnly; Secure; SameSite=Strict
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+        '401':
+          description: Identifiants incorrects
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: '`username` ou `password` manquant'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      tags: [Auth]
+      summary: Déconnecte l'utilisateur (efface le cookie)
+      security: []
+      responses:
+        '204':
+          description: Cookie effacé
+          headers:
+            Set-Cookie:
+              description: Cookie `token` vide et expiré
+              schema:
+                type: string
+                example: token=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Strict
 
   # ───────────────────────────── Maps ─────────────────────────────
   /api/maps:
@@ -677,6 +740,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: token
+      description: Cookie posé par `POST /api/auth/session` (utilisé par le front)
 
   headers:
     Location:
