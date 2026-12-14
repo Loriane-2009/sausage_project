@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser';
 import express from 'express';
 import createError from 'http-errors';
 import logger from 'morgan';
@@ -19,8 +20,14 @@ import rankingsRouter from './routes/rankings.js';
 
 const app = express();
 
+// Render est derrière un proxy https : on lui fait confiance pour savoir si la
+// requête est en https (req.secure), ce qui règle l'option secure du cookie.
+app.set('trust proxy', 1);
+
 app.use(logger('dev'));
 app.use(express.json());
+// Lit les cookies des requêtes (req.cookies), pour la connexion du front
+app.use(cookieParser());
 
 // Front (web/dist) servi par l'API : même adresse, pas besoin de CORS
 const webDist = new URL('../../web/dist', import.meta.url);
