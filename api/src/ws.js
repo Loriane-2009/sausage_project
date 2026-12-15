@@ -2,7 +2,9 @@ import jwt from 'jsonwebtoken';
 import { WSServerRoomManager } from 'wsmini';
 
 import { jwtSecret } from './config.js';
+import GameRoom from './game/gameRoom.js';
 import { getTokenFromCookieHeader } from './lib/authCookie.js';
+import Game from './models/game.js';
 import User from './models/user.js';
 
 async function authenticateSocket(token, request) {
@@ -14,7 +16,18 @@ async function authenticateSocket(token, request) {
     if (!user) {
       return false;
     }
-    return { userId: user.id, username: user.username };
+    const games = await Game.find(
+      { 'participations.user': user._id, status: 'waiting' },
+      'host'
+    );
+    return {
+      userId: user.id,
+      username: user.username,
+      gameIds: games.map(game => game.id),
+      hostedGameIds: games
+        .filter(game => game.host.equals(user._id))
+        .map(game => game.id)
+    };
   } catch {
     return false;
   }
@@ -23,6 +36,9 @@ async function authenticateSocket(token, request) {
 export function startWsServer(server) {
   const wsServer = new WSServerRoomManager({
     authCallback: authenticateSocket,
+    roomClass: GameRoom,
+    maxUsersByRoom: 4,
+    usersCanListRooms: false,
     logLevel: 'error'
   });
 
