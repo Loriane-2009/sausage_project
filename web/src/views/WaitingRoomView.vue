@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 import { getGame, leaveGame, startGame } from '../api.js';
 import { getCurrentUser } from '../currentUser.js';
+import MapThumbnail from '../components/MapThumbnail.vue';
 import { DIFFICULTY_LABELS } from '../difficulties.js';
 import { joinRoom, leaveRoom } from '../ws.js';
 
@@ -17,6 +18,14 @@ const players = ref([]);
 const error = ref('');
 const busy = ref(false);
 let room = null;
+
+// Couleur de la pastille de chaque joueur, dans l'ordre d'arrivée
+const PLAYER_COLORS = [
+  'var(--teckel)',
+  'var(--bleu)',
+  'var(--rose)',
+  'var(--ciel)'
+];
 
 // Fonctions qui retirent les écouteurs de la room quand on quitte la page
 const removeListeners = [];
@@ -99,52 +108,225 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <header>
-    <RouterLink :to="{ name: 'lobby' }">←</RouterLink>
-    <h1>Salle d’attente</h1>
-  </header>
+  <div class="salle">
+    <div class="ecran">
+      <header class="haut">
+        <RouterLink
+          :to="{ name: 'lobby' }"
+          class="retour"
+          aria-label="Retour au lobby"
+          >←</RouterLink
+        >
+        <h1 class="titre">Salle d’attente</h1>
+      </header>
 
-  <template v-if="game">
-    <section>
-      <p>Code de la partie</p>
-      <p>
-        <strong>{{ game.invitationCode }}</strong>
-      </p>
-      <p>Partage-le à tes ami·e·s</p>
-    </section>
+      <template v-if="game">
+        <section class="carte-code">
+          <p class="texte-doux petit">Code de la partie</p>
+          <p class="code">{{ game.invitationCode }}</p>
+          <p class="texte-doux petit">Partage-le à tes ami·e·s</p>
+        </section>
 
-    <section v-if="game.map">
-      <strong>{{ game.map.name }}</strong>
-      <p>
-        {{ DIFFICULTY_LABELS[game.map.difficulty] }} ·
-        {{ game.map.obstacles.length }} obstacles
-      </p>
-    </section>
+        <section v-if="game.map" class="map-choisie">
+          <MapThumbnail :map="game.map" :size="56" />
+          <div>
+            <p class="titre">{{ game.map.name }}</p>
+            <p class="petit">
+              {{ DIFFICULTY_LABELS[game.map.difficulty] }} ·
+              {{ game.map.obstacles.length }} obstacles
+            </p>
+          </div>
+        </section>
 
-    <section>
-      <h2>Joueurs</h2>
-      <span>{{ players.length }} / {{ game.maxPlayers }}</span>
+        <section class="joueurs">
+          <div class="titre-joueurs">
+            <h2 class="titre">Joueurs</h2>
+            <span class="compteur"
+              >{{ players.length }} / {{ game.maxPlayers }}</span
+            >
+          </div>
 
-      <ul>
-        <li v-for="player in players" :key="player.userId">
-          {{ player.username }}
-          <span v-if="player.userId === game.host">Hôte</span>
-        </li>
-        <li v-for="n in emptySlots" :key="`vide-${n}`">
-          En attente d’un joueur…
-        </li>
-      </ul>
-    </section>
+          <ul class="liste">
+            <li
+              v-for="(player, index) in players"
+              :key="player.userId"
+              class="joueur"
+            >
+              <span
+                class="couleur"
+                :style="{ background: PLAYER_COLORS[index] }"
+              ></span>
+              <span class="nom">{{ player.username }}</span>
+              <span v-if="player.userId === game.host" class="hote">Hôte</span>
+            </li>
+            <li v-for="n in emptySlots" :key="`vide-${n}`" class="place-vide">
+              En attente d’un joueur…
+            </li>
+          </ul>
+        </section>
 
-    <button
-      v-if="isHost"
-      :disabled="busy || players.length < 2"
-      @click="onStart"
-    >
-      Lancer la partie
-    </button>
-    <button :disabled="busy" @click="onLeave">Quitter la salle</button>
-  </template>
+        <div class="actions">
+          <button
+            v-if="isHost"
+            class="bouton bouton-principal"
+            :disabled="busy || players.length < 2"
+            @click="onStart"
+          >
+            Lancer la partie
+          </button>
+          <p v-else class="texte-doux petit centre">
+            L’hôte va lancer la partie…
+          </p>
+          <button class="quitter" :disabled="busy" @click="onLeave">
+            Quitter la salle
+          </button>
+        </div>
+      </template>
 
-  <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="error" class="erreur" role="alert">{{ error }}</p>
+    </div>
+  </div>
 </template>
+
+<style scoped>
+.salle {
+  min-height: 100vh;
+  background: var(--jaune);
+}
+
+.haut {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.retour {
+  color: var(--texte);
+  font-size: 22px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.petit {
+  font-size: 13px;
+  margin: 0;
+}
+
+.carte-code {
+  padding: 24px 16px;
+  border: 2px solid var(--texte);
+  border-radius: 24px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.code {
+  margin: 6px 0;
+  font-family: var(--police-logo);
+  font-size: 44px;
+  letter-spacing: 2px;
+  color: var(--rouge);
+}
+
+.map-choisie {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.map-choisie p {
+  margin: 0 0 4px;
+}
+
+.joueurs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.titre-joueurs {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.compteur,
+.hote {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.hote {
+  background: var(--jaune);
+  font-size: 13px;
+}
+
+.liste {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.joueur,
+.place-vide {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px 0 10px;
+  border-radius: 999px;
+  box-sizing: border-box;
+}
+
+.joueur {
+  background: var(--surface);
+}
+
+.couleur {
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--texte);
+  border-radius: 50%;
+}
+
+.nom {
+  flex: 1;
+  font-family: var(--police-titre);
+  font-weight: 900;
+  font-size: 18px;
+}
+
+.place-vide {
+  justify-content: center;
+  min-height: 50px;
+  border: 2px dashed var(--texte);
+  color: var(--texte-doux);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: auto;
+}
+
+.centre {
+  text-align: center;
+}
+
+.quitter {
+  border: none;
+  background: none;
+  color: var(--texte);
+  font: 700 14px var(--police-texte);
+  cursor: pointer;
+}
+</style>
