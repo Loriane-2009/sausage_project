@@ -47,13 +47,6 @@ export function getGame(id) {
   return api(`/api/games/${id}?include=map`);
 }
 
-export function startGame(id) {
-  return api(`/api/games/${id}`, {
-    method: 'PATCH',
-    body: { status: 'playing' }
-  });
-}
-
 // Cherche une partie en attente à partir de son code d'invitation
 export async function findGameByCode(invitationCode) {
   const code = encodeURIComponent(invitationCode);

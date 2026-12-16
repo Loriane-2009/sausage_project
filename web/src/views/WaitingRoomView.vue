@@ -2,11 +2,11 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { getGame, leaveGame, startGame } from '../lib/api.js';
+import { getGame, leaveGame } from '../lib/api.js';
 import { currentUser, forgetUser } from '../lib/auth.js';
 import MapThumbnail from '../components/MapThumbnail.vue';
 import { DIFFICULTY_LABELS } from '../difficulties.js';
-import { joinRoom, leaveRoom } from '../ws.js';
+import { joinRoom, leaveRoom, onWsError } from '../ws.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -45,19 +45,11 @@ function handleError(err) {
   error.value = err.message;
 }
 
-async function onStart() {
+// Le serveur passe lui-même la partie en "playing" et lance la boucle de jeu.
+// S'il refuse (pas l'hôte, moins de 2 joueurs…), l'erreur arrive par ws:error.
+function onStart() {
   error.value = '';
-  busy.value = true;
-  try {
-    // La partie passe en "playing" dans la base (plus personne ne peut la
-    // rejoindre en REST), puis le serveur WebSocket lance la boucle de jeu.
-    await startGame(gameId);
-    room.sendCmd('start_game');
-  } catch (err) {
-    handleError(err);
-  } finally {
-    busy.value = false;
-  }
+  room.sendCmd('start_game');
 }
 
 async function onLeave() {
@@ -81,6 +73,13 @@ onMounted(async () => {
     // Normalement on arrive déjà dans la room depuis le lobby ;
     // après un rechargement de la page, on y entre à nouveau.
     room = await joinRoom(gameId);
+
+    // Refus du serveur WebSocket (par ex. lancement impossible)
+    removeListeners.push(
+      onWsError(message => {
+        error.value = message;
+      })
+    );
 
     // Liste des joueurs (envoyée à chaque arrivée ou départ)
     removeListeners.push(
