@@ -1,6 +1,7 @@
 import createError from 'http-errors';
 
 import { generateInvitationCode } from '../lib/invitationCode.js';
+import { refreshUserGames } from '../ws.js';
 import { parsePagination } from '../lib/pagination.js';
 import { isObjectId } from '../middlewares/validateObjectId.js';
 import Game from '../models/game.js';
@@ -68,6 +69,8 @@ export async function createGame(req, res) {
   if (!game) {
     throw new Error("Impossible de générer un code d'invitation unique");
   }
+
+  await refreshUserGames(hostId);
 
   res.status(201).location(`/api/games/${game._id}`).send(game);
 }
