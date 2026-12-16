@@ -8,6 +8,7 @@ import { WSClient, WSClientRoom } from 'wsmini';
 
 import app from '../src/app.js';
 import Game from '../src/models/game.js';
+import GameMap from '../src/models/GameMap.js';
 import User from '../src/models/user.js';
 import { startWsServer } from '../src/ws.js';
 import { cleanUpDatabase, createUser, generateToken } from './utils.js';
@@ -103,8 +104,16 @@ describe('WebSocket /ws : salle de jeu', () => {
   beforeEach(async () => {
     alice = await createUser({ username: 'alice', email: 'alice@test.ch' });
     bob = await createUser({ username: 'bob', email: 'bob@test.ch' });
+    const map = await GameMap.create({
+      name: 'Test',
+      difficulty: 'easy',
+      obstacles: [
+        { x: 10, y: 5 },
+        { x: 10, y: 14 }
+      ]
+    });
     game = await Game.create({
-      map: new mongoose.Types.ObjectId(),
+      map: map._id,
       host: alice._id,
       invitationCode: 'TEST01',
       maxPlayers: 4,
@@ -143,6 +152,22 @@ describe('WebSocket /ws : salle de jeu', () => {
         }
       });
     });
+  }
+
+  function waitForState(room) {
+    return new Promise(resolve => room.onMessage(resolve));
+  }
+
+  function waitForError(client) {
+    return new Promise(resolve => client.on('ws:error', resolve));
+  }
+
+  async function startGameWithAliceAndBob() {
+    const aliceGame = await joinGame(alice);
+    const bobGame = await joinGame(bob);
+    const state = waitForState(bobGame.room);
+    aliceGame.room.sendCmd('start_game');
+    return { aliceGame, bobGame, firstState: await state };
   }
 
   it('join-game : deux joueurs voient la même liste de joueurs', async () => {
@@ -192,38 +217,89 @@ describe('WebSocket /ws : salle de jeu', () => {
     );
   });
 
-  it("start_game : l'hôte lance la partie et les joueurs reçoivent l'état", async () => {
-    const aliceGame = await joinGame(alice);
-    const bobGame = await joinGame(bob);
-    const state = new Promise(resolve => bobGame.room.onMessage(resolve));
-    aliceGame.room.sendCmd('start_game');
-    const received = await state;
+  it('join-game : refuse de rejoindre une partie déjà lancée', async () => {
+    const carla = await createUser({
+      username: 'carla',
+      email: 'carla@test.ch'
+    });
+    game.participations.push({ user: carla._id });
+    await game.save();
+    const carlaClient = await connectPlayer(carla);
+    await startGameWithAliceAndBob();
+    await assert.rejects(
+      carlaClient.roomCreateOrJoin(game.id),
+      /La partie a déjà commencé/
+    );
+  });
+
+  it("start_game : l'hôte lance la partie et les joueurs reçoivent l'état du moteur", async () => {
+    const { firstState } = await startGameWithAliceAndBob();
     assert.deepEqual(
-      received.snakes.map(snake => snake.username),
+      firstState.snakes.map(snake => snake.username),
       ['alice', 'bob']
     );
-    assert.deepEqual(received.food, { x: 10, y: 10 });
+    for (const snake of firstState.snakes) {
+      assert.equal(snake.body.length, 3);
+      assert.equal(snake.alive, true);
+    }
+    assert.equal(firstState.obstacles.length, 2);
+    assert.ok(firstState.food);
+  });
+
+  it('start_game : la partie passe en playing en base', async () => {
+    await startGameWithAliceAndBob();
+    const saved = await Game.findById(game.id);
+    assert.equal(saved.status, 'playing');
   });
 
   it("start_game : refuse un joueur qui n'est pas l'hôte", async () => {
     await joinGame(alice);
     const bobGame = await joinGame(bob);
-    const error = new Promise(resolve =>
-      bobGame.client.on('ws:error', resolve)
-    );
+    const error = waitForError(bobGame.client);
     bobGame.room.sendCmd('start_game');
     assert.equal(await error, "Seul l'hôte peut lancer la partie");
   });
 
-  it('join-game : refuse de rejoindre une partie déjà lancée', async () => {
+  it('start_game : refuse de lancer avec moins de 2 joueurs', async () => {
     const aliceGame = await joinGame(alice);
-    const started = new Promise(resolve => aliceGame.room.onMessage(resolve));
+    const error = waitForError(aliceGame.client);
     aliceGame.room.sendCmd('start_game');
-    await started;
-    const client = await connectPlayer(bob);
-    await assert.rejects(
-      client.roomCreateOrJoin(game.id),
-      /La partie a déjà commencé/
-    );
+    assert.equal(await error, 'Il faut au moins 2 joueurs');
+  });
+
+  it('direction : refusée avant le lancement de la partie', async () => {
+    const aliceGame = await joinGame(alice);
+    const error = waitForError(aliceGame.client);
+    aliceGame.room.sendCmd('direction', { dir: 'up' });
+    assert.equal(await error, "La partie n'a pas commencé");
+  });
+
+  it('direction : refuse une direction inconnue', async () => {
+    const { bobGame } = await startGameWithAliceAndBob();
+    const error = waitForError(bobGame.client);
+    bobGame.room.sendCmd('direction', { dir: 'diagonale' });
+    assert.equal(await error, 'Direction inconnue');
+  });
+
+  it('fin de partie : scores et rangs enregistrés en base, message end', async () => {
+    const aliceGame = await joinGame(alice);
+    await joinGame(bob);
+    const end = new Promise(resolve => aliceGame.room.onCmd('end', resolve));
+    aliceGame.room.sendCmd('start_game');
+    const { results } = await end;
+
+    assert.deepEqual(results.map(result => result.username).sort(), [
+      'alice',
+      'bob'
+    ]);
+    const saved = await Game.findById(game.id);
+    assert.equal(saved.status, 'finished');
+    for (const result of results) {
+      const participation = saved.participations.find(
+        p => p.user.toString() === result.userId
+      );
+      assert.equal(participation.score, result.score);
+      assert.equal(participation.rank, result.rank);
+    }
   });
 });

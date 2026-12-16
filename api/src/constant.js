@@ -7,3 +7,6 @@ export const OBSTACLES_BY_DIFFICULTY = {
   medium: 4,
   hard: 6
 };
+
+// Vitesse du jeu : nombre de pas par seconde
+export const TICKS_PER_SECOND = 8;
