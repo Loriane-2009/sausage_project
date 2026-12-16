@@ -62,3 +62,8 @@ export async function logout() {
 export function forgetUser() {
   setUser(null);
 }
+
+// Après une modification du profil : on garde la nouvelle version
+export function rememberUser(user) {
+  setUser(user);
+}
