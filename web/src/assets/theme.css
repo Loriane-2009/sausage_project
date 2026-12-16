@@ -1,0 +1,140 @@
+/*
+ * Thème de Sausage, repris des maquettes Figma (variables « Sausage »).
+ * Toutes les couleurs passent par ces variables : pour changer une couleur
+ * partout, on la change seulement ici.
+ */
+:root {
+  --fond: #f6efe3;
+  --surface: #fffdf8;
+  --bordure: #e6dbc9;
+  --texte: #2b1a10;
+  --texte-doux: #7b6555;
+  --rouge: #e3262b;
+  --rouge-pale: #f3c2bd;
+  --jaune: #ffd23f;
+  --orange: #ff6b2c;
+  --bleu: #8da8dd;
+  --ciel: #3db5f2;
+  --rose: #ffb8da;
+  --teckel: #db9a2e;
+  --teckel-fonce: #5b2e14;
+
+  --police-logo: 'Ultra', Georgia, serif;
+  --police-titre: 'Fraunces', Georgia, serif;
+  --police-texte: 'DM Sans', system-ui, sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--fond);
+  color: var(--texte);
+}
+
+#app {
+  font-family: var(--police-texte);
+}
+
+/* Écran plein, centré, de la largeur d'un téléphone */
+.ecran {
+  box-sizing: border-box;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 56px 32px 40px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.titre {
+  font-family: var(--police-titre);
+  font-weight: 900;
+  font-size: 22px;
+  margin: 0;
+}
+
+.texte-doux {
+  color: var(--texte-doux);
+  font-size: 15px;
+  margin: 0;
+}
+
+/* Champ de formulaire : libellé + zone en pilule */
+.champ {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.champ input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 13px 20px;
+  border: 2px solid var(--texte);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--texte);
+  font: 400 16px var(--police-texte);
+}
+
+.champ input:focus {
+  outline: 3px solid var(--texte);
+  outline-offset: 2px;
+}
+
+.champ input[aria-invalid='true'] {
+  border-color: var(--rouge);
+  border-width: 3px;
+}
+
+/* Boutons en pilule */
+.bouton {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 15px 20px;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  font: 700 16px var(--police-texte);
+  cursor: pointer;
+}
+
+.bouton-principal {
+  background: var(--rouge);
+  color: var(--surface);
+}
+
+.bouton-secondaire {
+  background: var(--surface);
+  color: var(--texte);
+  border-color: var(--texte);
+}
+
+.bouton:disabled {
+  cursor: not-allowed;
+}
+
+.bouton-principal:disabled {
+  background: var(--rouge-pale);
+  color: var(--texte-doux);
+}
+
+.erreur {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--texte);
+}
+
+.lien {
+  font-size: 14px;
+  text-align: center;
+  margin: 0;
+}
+
+.lien a {
+  color: var(--texte);
+  font-weight: 700;
+}
