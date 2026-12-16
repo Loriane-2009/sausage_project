@@ -1,6 +1,8 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 
+import { currentUser } from '../lib/auth.js';
 import LoginView from '../views/LoginView.vue';
+import RegisterView from '../views/RegisterView.vue';
 import LobbyView from '../views/LobbyView.vue';
 import GameView from '../views/GameView.vue';
 import WaitingRoomView from '../views/WaitingRoomView.vue';
@@ -13,7 +15,18 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/', redirect: '/connexion' },
-    { path: '/connexion', name: 'login', component: LoginView },
+    {
+      path: '/connexion',
+      name: 'login',
+      component: LoginView,
+      meta: { public: true }
+    },
+    {
+      path: '/inscription',
+      name: 'register',
+      component: RegisterView,
+      meta: { public: true }
+    },
     { path: '/lobby', name: 'lobby', component: LobbyView },
     {
       path: '/salle/:id',
@@ -24,6 +37,17 @@ const router = createRouter({
     { path: '/resultats', name: 'results', component: ResultsView },
     { path: '/classement', name: 'ranking', component: RankingView }
   ]
+});
+
+// Pages réservées aux joueurs connectés : sinon, retour à la connexion.
+// Déjà connecté·e ? Connexion et inscription renvoient au lobby.
+router.beforeEach(to => {
+  if (!to.meta.public && !currentUser.value) {
+    return '/connexion';
+  }
+  if (to.meta.public && currentUser.value) {
+    return '/lobby';
+  }
 });
 
 export default router;
