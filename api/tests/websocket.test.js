@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { after, afterEach, before, beforeEach, describe, it } from 'node:test';
 
 import mongoose from 'mongoose';
+import supertest from 'supertest';
 import { WSClient, WSClientRoom } from 'wsmini';
 
 import app from '../src/app.js';
@@ -158,6 +159,33 @@ describe('WebSocket /ws : salle de jeu', () => {
   it('join-game : refuse un joueur qui ne participe pas à la partie', async () => {
     const eve = await createUser({ username: 'eve', email: 'eve@test.ch' });
     const client = await connectPlayer(eve);
+    await assert.rejects(
+      client.roomCreateOrJoin(game.id),
+      /Tu ne participes pas à cette partie/
+    );
+  });
+
+  it("join-game : un joueur déjà connecté entre dans la salle après avoir rejoint la partie via l'API", async () => {
+    const carla = await createUser({
+      username: 'carla',
+      email: 'carla@test.ch'
+    });
+    const client = await connectPlayer(carla);
+    await supertest(app)
+      .post(`/api/games/${game.id}/participations`)
+      .set('Authorization', `Bearer ${generateToken(carla)}`)
+      .send({ invitationCode: 'TEST01' })
+      .expect(201);
+    const room = await client.roomCreateOrJoin(game.id);
+    assert.deepEqual(room.clients, [{ userId: carla.id, username: 'carla' }]);
+  });
+
+  it("join-game : refuse un joueur qui a quitté la partie via l'API", async () => {
+    const client = await connectPlayer(bob);
+    await supertest(app)
+      .delete(`/api/games/${game.id}/participations/${bob.id}`)
+      .set('Authorization', `Bearer ${generateToken(bob)}`)
+      .expect(204);
     await assert.rejects(
       client.roomCreateOrJoin(game.id),
       /Tu ne participes pas à cette partie/
