@@ -126,7 +126,7 @@ async function signOut() {
 
 async function deleteAccount() {
   const ok = window.confirm(
-    'Supprimer ton compte ? Tes parties en attente seront aussi supprimées. C’est définitif.'
+    'Supprimer ton compte ? Les parties que tu as créées seront supprimées (même terminées) et tu seras retiré·e des autres. C’est définitif.'
   );
   if (!ok) {
     return;
@@ -144,7 +144,7 @@ async function deleteAccount() {
 </script>
 
 <template>
-  <main class="ecran">
+  <div class="ecran">
     <header class="barre">
       <RouterLink to="/lobby" class="retour" aria-label="Retour au lobby">
         ←
@@ -198,7 +198,7 @@ async function deleteAccount() {
         <span v-if="errors.email" class="erreur">{{ errors.email }}</span>
       </label>
 
-      <p v-if="message" class="erreur" role="status">{{ message }}</p>
+      <p v-if="message" class="message" role="status">{{ message }}</p>
 
       <button class="bouton bouton-secondaire" :disabled="saving || !changed">
         {{ saving ? 'Enregistrement…' : 'Enregistrer les modifications' }}
@@ -213,7 +213,7 @@ async function deleteAccount() {
         Supprimer mon compte
       </button>
     </div>
-  </main>
+  </div>
 </template>
 
 <style scoped>
@@ -294,6 +294,12 @@ async function deleteAccount() {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.message {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .supprimer {
