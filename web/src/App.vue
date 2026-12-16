@@ -18,11 +18,6 @@ import { RouterLink, RouterView } from 'vue-router';
 </template>
 
 <style>
-body {
-  margin: 0;
-  font-family: system-ui, sans-serif;
-}
-
 nav {
   display: flex;
   flex-wrap: wrap;
@@ -32,9 +27,5 @@ nav {
 
 nav a.router-link-active {
   font-weight: bold;
-}
-
-main {
-  padding: 1rem;
 }
 </style>
