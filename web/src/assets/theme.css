@@ -81,8 +81,8 @@ body {
 }
 
 .champ input:focus {
-  outline: 3px solid var(--bleu);
-  outline-offset: 1px;
+  outline: 3px solid var(--texte);
+  outline-offset: 2px;
 }
 
 .champ input[aria-invalid='true'] {
@@ -113,9 +113,12 @@ body {
 }
 
 .bouton:disabled {
+  cursor: not-allowed;
+}
+
+.bouton-principal:disabled {
   background: var(--rouge-pale);
   color: var(--texte-doux);
-  cursor: wait;
 }
 
 .erreur {
