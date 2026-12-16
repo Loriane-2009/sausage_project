@@ -2,6 +2,7 @@ import createError from 'http-errors';
 
 import { computeRanks } from '../lib/ranks.js';
 import Game from '../models/game.js';
+import { refreshUserGames } from '../ws.js';
 
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
@@ -39,6 +40,7 @@ export async function joinGame(req, res) {
 
   game.participations.push({ user: userId });
   await game.save();
+  await refreshUserGames(userId);
 
   res
     .status(201)
@@ -68,9 +70,11 @@ export async function leaveGame(req, res) {
 
   if (userId === hostId) {
     await game.deleteOne();
+    await Promise.all(game.participations.map(p => refreshUserGames(p.user)));
   } else {
     game.participations.splice(index, 1);
     await game.save();
+    await refreshUserGames(userId);
   }
 
   res.status(204).send();
