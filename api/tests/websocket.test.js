@@ -217,6 +217,18 @@ describe('WebSocket /ws : salle de jeu', () => {
     );
   });
 
+  it("join-game : refuse un joueur dont la partie a été supprimée via l'API", async () => {
+    const client = await connectPlayer(bob);
+    await supertest(app)
+      .delete(`/api/games/${game.id}`)
+      .set('Authorization', `Bearer ${generateToken(alice)}`)
+      .expect(204);
+    await assert.rejects(
+      client.roomCreateOrJoin(game.id),
+      /Tu ne participes pas à cette partie/
+    );
+  });
+
   it('join-game : refuse de rejoindre une partie déjà lancée', async () => {
     const carla = await createUser({
       username: 'carla',

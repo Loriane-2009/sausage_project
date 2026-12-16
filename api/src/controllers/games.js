@@ -202,6 +202,7 @@ export async function deleteGame(req, res) {
   }
 
   await game.deleteOne();
+  await Promise.all(game.participations.map(p => refreshUserGames(p.user)));
 
   res.status(204).send();
 }
