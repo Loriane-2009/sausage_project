@@ -126,7 +126,7 @@ async function signOut() {
 
 async function deleteAccount() {
   const ok = window.confirm(
-    'Supprimer ton compte ? Les parties que tu as créées seront supprimées (même terminées) et tu seras retiré·e des autres. C’est définitif.'
+    'Supprimer ton compte ? Tes parties en attente seront aussi supprimées. C’est définitif.'
   );
   if (!ok) {
     return;
