@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "short_name": "Sausage",
+  "name": "Sausage - Le Snake multijoueur version teckel",
+  "description": "Le Snake multijoueur… version teckel. Crée une partie, partage le code et joue avec tes ami·e·s.",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#f6efe3",
+  "display": "standalone",
+  "orientation": "portrait",
+  "scope": "/",
+  "theme_color": "#ffd23f"
+}

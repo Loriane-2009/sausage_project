@@ -11,3 +11,8 @@ import App from './App.vue';
 import router from './router/index.js';
 
 createApp(App).use(router).mount('#app');
+
+// Service worker : rend l'app installable (« Ajouter à l'écran d'accueil »)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('service-worker.js');
+}
