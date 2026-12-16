@@ -2,15 +2,15 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { createGame, findGameByCode, getMaps, joinGame } from '../api.js';
+import { createGame, findGameByCode, getMaps, joinGame } from '../lib/api.js';
 import DifficultyBadge from '../components/DifficultyBadge.vue';
 import MapThumbnail from '../components/MapThumbnail.vue';
-import { getCurrentUser } from '../currentUser.js';
+import { currentUser, forgetUser } from '../lib/auth.js';
 import { DIFFICULTY_ORDER } from '../difficulties.js';
 import { joinRoom } from '../ws.js';
 
 const router = useRouter();
-const user = getCurrentUser();
+const user = currentUser.value;
 
 const maps = ref([]);
 const selectedMapId = ref(null);
@@ -31,6 +31,8 @@ const sortedMaps = computed(() =>
 // Gère les erreurs : retour à la connexion si on n'est plus connecté
 function handleError(err) {
   if (err.status === 401) {
+    // Cookie expiré : on oublie l'utilisateur, sinon le router renvoie au lobby
+    forgetUser();
     router.push({ name: 'login' });
     return;
   }

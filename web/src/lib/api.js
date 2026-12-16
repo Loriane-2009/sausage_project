@@ -31,3 +31,49 @@ export async function api(path, { method = 'GET', body } = {}) {
 
   return data;
 }
+
+// Maps (une par difficulté pour l'instant)
+export async function getMaps() {
+  const { data } = await api('/api/maps?pageSize=50');
+  return data;
+}
+
+// Parties
+export function createGame(mapId, maxPlayers) {
+  return api('/api/games', { method: 'POST', body: { mapId, maxPlayers } });
+}
+
+export function getGame(id) {
+  return api(`/api/games/${id}?include=map`);
+}
+
+export function startGame(id) {
+  return api(`/api/games/${id}`, {
+    method: 'PATCH',
+    body: { status: 'playing' }
+  });
+}
+
+// Cherche une partie en attente à partir de son code d'invitation
+export async function findGameByCode(invitationCode) {
+  const code = encodeURIComponent(invitationCode);
+  const { data } = await api(`/api/games?invitationCode=${code}`);
+  if (data.length === 0) {
+    throw new ApiError(404, 'Aucune partie en attente avec ce code');
+  }
+  return data[0];
+}
+
+// Participations
+export function joinGame(gameId, invitationCode) {
+  return api(`/api/games/${gameId}/participations`, {
+    method: 'POST',
+    body: { invitationCode }
+  });
+}
+
+export function leaveGame(gameId, userId) {
+  return api(`/api/games/${gameId}/participations/${userId}`, {
+    method: 'DELETE'
+  });
+}

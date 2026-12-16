@@ -2,15 +2,15 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
-import { getGame, leaveGame, startGame } from '../api.js';
-import { getCurrentUser } from '../currentUser.js';
+import { getGame, leaveGame, startGame } from '../lib/api.js';
+import { currentUser, forgetUser } from '../lib/auth.js';
 import MapThumbnail from '../components/MapThumbnail.vue';
 import { DIFFICULTY_LABELS } from '../difficulties.js';
 import { joinRoom, leaveRoom } from '../ws.js';
 
 const route = useRoute();
 const router = useRouter();
-const user = getCurrentUser();
+const user = currentUser.value;
 const gameId = route.params.id;
 
 const game = ref(null);
@@ -37,6 +37,8 @@ const emptySlots = computed(() =>
 
 function handleError(err) {
   if (err.status === 401) {
+    // Cookie expiré : on oublie l'utilisateur, sinon le router renvoie au lobby
+    forgetUser();
     router.push({ name: 'login' });
     return;
   }
